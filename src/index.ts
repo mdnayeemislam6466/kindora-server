@@ -12,7 +12,7 @@ const app=express();app.use(helmet());app.use(cors({origin:process.env.CLIENT_OR
 type EventDoc={_id?:ObjectId;title:string;description:string;category:string;image:string;location:string;eventDate:Date;organizerId:string;organizerEmail:string;organizerName?:string;createdAt:Date;updatedAt:Date;maxParticipants?:number;participantCount?:number};
 let events:Collection<EventDoc>;let joins:Collection<any>;
 const schema=z.object({title:z.string().trim().min(4).max(120),description:z.string().trim().min(20).max(5000),category:z.enum(["Cleanup","Plantation","Donation","Winter Clothes Distribution","Food Distribution","Education","Animal Welfare","Other"]),image:z.string().url(),location:z.string().trim().min(3).max(200),eventDate:z.coerce.date(),maxParticipants:z.number().int().positive().max(100000).optional()});
-const idParam=(v:string)=>ObjectId.isValid(v)?new ObjectId(v):null;
+const idParam=(v:unknown)=>{const value=Array.isArray(v)?v[0]:v;return typeof value==="string"&&ObjectId.isValid(value)?new ObjectId(value):null};
 const publicEvent=(e:any)=>({...e,_id:String(e._id),eventDate:new Date(e.eventDate).toISOString()});
 app.get("/health",(_req,res)=>res.json({status:"ok",service:"kindora-api"}));
 app.get("/api/events",async(req,res)=>{const q=String(req.query.q||"");const category=String(req.query.category||"");const filter:any={eventDate:{$gt:new Date()}};if(category&&category!=="All")filter.category=category;if(q)filter.$or=[{title:{$regex:q,$options:"i"}},{location:{$regex:q,$options:"i"}}];const docs=await events.find(filter).sort({eventDate:1}).limit(100).toArray();res.json({events:docs.map(publicEvent)})});
