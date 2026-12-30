@@ -18,7 +18,17 @@ app.get("/health",(_req,res)=>res.json({status:"ok",service:"kindora-api"}));
 
 const eventQuerySchema = z.object({
   q: z.string().trim().max(100).optional(),
-  category: z.string().trim().max(50).optional()
+  category: z.enum([
+    "All",
+    "Cleanup",
+    "Plantation",
+    "Donation",
+    "Winter Clothes Distribution",
+    "Food Distribution",
+    "Education",
+    "Animal Welfare",
+    "Other"
+  ]).optional()
 }).strict();
 
 const escapeRegex = (value: string) => {
