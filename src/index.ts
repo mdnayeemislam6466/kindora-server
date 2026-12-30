@@ -75,7 +75,12 @@ app.post("/api/events/:id/join",requireAuth,async(req,res,next)=>{const id=idPar
   next(error);
   return;
 }const count=await joins.countDocuments({eventId:id.toString()});if(event.maxParticipants&&count>event.maxParticipants){await joins.deleteOne({eventId:id.toString(),userId:req.user!.id});res.status(409).json({message:"This event has reached its participant capacity"});return}await events.updateOne({_id:id},{$set:{participantCount:count}});res.status(201).json({message:"Successfully joined event",participantCount:count})});
-app.get("/api/joined-events",requireAuth,async(req,res)=>{const records=await joins.find({userId:req.user!.id}).toArray();const ids=records.map(x=>idParam(x.eventId)).filter(Boolean) as ObjectId[];const docs=await events.find({_id:{$in:ids}}).sort({eventDate:1}).toArray();res.json({events:docs.map(publicEvent)})});
+app.get("/api/joined-events",requireAuth,async(req,res)=>{
+  const records=await joins.find({userId:req.user!.id}).sort({joinedAt:-1}).toArray();
+  const ids=[...new Set(records.map(x=>idParam(x.eventId)).filter(Boolean).map(id=>id!.toString()))].map(id=>new ObjectId(id));
+  const docs=await events.find({_id:{$in:ids},eventDate:{$gt:new Date()}}).sort({eventDate:1}).toArray();
+  res.json({events:docs.map(publicEvent)});
+});
 app.delete("/api/events/:id/leave",requireAuth,async(req,res)=>{const id=idParam(req.params.id);if(!id){res.status(400).json({message:"Invalid event ID"});return}await joins.deleteOne({eventId:id.toString(),userId:req.user!.id});const count=await joins.countDocuments({eventId:id.toString()});await events.updateOne({_id:id},{$set:{participantCount:count}});res.json({message:"You left this event"})});
 app.get("/api/users/me",requireAuth,async(req,res)=>res.json({user:{id:req.user!.id,email:req.user!.email,name:req.user!.name}}));
 app.patch("/api/users/me",requireAuth,async(req,res)=>{res.status(400).json({message:"Update your profile through the BetterAuth client profile form."})});
