@@ -15,7 +15,42 @@ const schema=z.object({title:z.string().trim().min(4).max(120),description:z.str
 const idParam=(v:unknown)=>{const value=Array.isArray(v)?v[0]:v;return typeof value==="string"&&ObjectId.isValid(value)?new ObjectId(value):null};
 const publicEvent=(e:any)=>({...e,_id:String(e._id),eventDate:new Date(e.eventDate).toISOString()});
 app.get("/health",(_req,res)=>res.json({status:"ok",service:"kindora-api"}));
-app.get("/api/events",async(req,res)=>{const q=String(req.query.q||"");const category=String(req.query.category||"");const filter:any={eventDate:{$gt:new Date()}};if(category&&category!=="All")filter.category=category;if(q)filter.$or=[{title:{$regex:q,$options:"i"}},{location:{$regex:q,$options:"i"}}];const docs=await events.find(filter).sort({eventDate:1}).limit(100).toArray();res.json({events:docs.map(publicEvent)})});
+
+const eventQuerySchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  category: z.string().trim().max(50).optional()
+}).strict();
+
+const escapeRegex = (value: string) => {
+  let result = "";
+  for (const character of value) {
+    if ("\\^$.*+?()[]{}|".includes(character)) result += "\\";
+    result += character;
+  }
+  return result;
+};
+
+app.get("/api/events",async(req,res)=>{
+  const parsed=eventQuerySchema.safeParse(req.query);
+  if(!parsed.success){
+    res.status(400).json({message:parsed.error.issues[0]?.message||"Invalid event query"});
+    return;
+  }
+  const q=parsed.data.q||"";
+  const category=parsed.data.category||"All";
+  const filter:any={eventDate:{$gt:new Date()}};
+  if(category!=="All")filter.category=category;
+  if(q){
+    const safeQuery=escapeRegex(q);
+    filter.$or=[
+      {title:{$regex:safeQuery,$options:"i"}},
+      {location:{$regex:safeQuery,$options:"i"}}
+    ];
+  }
+  const docs=await events.find(filter).sort({eventDate:1}).limit(100).toArray();
+  res.json({events:docs.map(publicEvent)});
+});
+
 app.get("/api/events/recent",async(_req,res)=>{const docs=await events.find({eventDate:{$gt:new Date()}}).sort({eventDate:1,createdAt:-1}).limit(6).toArray();res.json({events:docs.map(publicEvent)})});
 app.get("/api/events/mine",requireAuth,async(req,res)=>{const docs=await events.find({organizerId:req.user!.id}).sort({eventDate:1}).toArray();res.json({events:docs.map(publicEvent)})});
 app.get("/api/events/:id",async(req,res)=>{const id=idParam(req.params.id);if(!id){res.status(400).json({message:"Invalid event ID"});return}const event=await events.findOne({_id:id});if(!event){res.status(404).json({message:"Event not found"});return}res.json({event:publicEvent(event)})});
