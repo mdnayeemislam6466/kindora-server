@@ -81,7 +81,26 @@ app.get("/api/joined-events",requireAuth,async(req,res)=>{
   const docs=await events.find({_id:{$in:ids},eventDate:{$gt:new Date()}}).sort({eventDate:1}).toArray();
   res.json({events:docs.map(publicEvent)});
 });
-app.delete("/api/events/:id/leave",requireAuth,async(req,res)=>{const id=idParam(req.params.id);if(!id){res.status(400).json({message:"Invalid event ID"});return}await joins.deleteOne({eventId:id.toString(),userId:req.user!.id});const count=await joins.countDocuments({eventId:id.toString()});await events.updateOne({_id:id},{$set:{participantCount:count}});res.json({message:"You left this event"})});
+app.delete("/api/events/:id/leave",requireAuth,async(req,res)=>{
+  const id=idParam(req.params.id);
+  if(!id){
+    res.status(400).json({message:"Invalid event ID"});
+    return;
+  }
+  const event=await events.findOne({_id:id});
+  if(!event){
+    res.status(404).json({message:"Event not found"});
+    return;
+  }
+  const result=await joins.deleteOne({eventId:id.toString(),userId:req.user!.id});
+  if(!result.deletedCount){
+    res.status(404).json({message:"You have not joined this event"});
+    return;
+  }
+  const count=await joins.countDocuments({eventId:id.toString()});
+  await events.updateOne({_id:id},{$set:{participantCount:count}});
+  res.json({message:"You left this event",participantCount:count});
+});
 app.get("/api/users/me",requireAuth,async(req,res)=>res.json({user:{id:req.user!.id,email:req.user!.email,name:req.user!.name}}));
 app.patch("/api/users/me",requireAuth,async(req,res)=>{res.status(400).json({message:"Update your profile through the BetterAuth client profile form."})});
 app.get("/api/stats",async(_req,res)=>{const [eventCount,participantCount]=await Promise.all([events.countDocuments({eventDate:{$gt:new Date()}}),joins.countDocuments({})]);res.json({upcomingEvents:eventCount,participations:participantCount})});
